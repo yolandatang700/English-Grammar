@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import confetti from 'canvas-confetti';
 import { 
   CheckCircle2, 
   XCircle, 
@@ -14,10 +15,33 @@ import {
   Trophy,
   Info,
   ExternalLink,
-  GraduationCap
+  GraduationCap,
+  Flame,
+  Star,
+  Zap,
+  Award
 } from 'lucide-react';
 import { questions } from './data/questions';
 import { Question, UserAnswer } from './types';
+
+const MASCOT_REACTIONS = {
+  correct: [
+    { emoji: '🎉', text: '太棒了！你简直是天才！' },
+    { emoji: '🌟', text: '闪闪发光！语法之神降临！' },
+    { emoji: '🚀', text: '起飞！这个知识点你拿捏了！' },
+    { emoji: '🔥', text: '火热连击！谁也挡不住你！' },
+  ],
+  incorrect: [
+    { emoji: '🧐', text: '哎呀，差一点点！再仔细看看？' },
+    { emoji: '💡', text: '没关系，失败是成功之母！' },
+    { emoji: '📚', text: '这个坑有点深，咱们把它填平！' },
+    { emoji: '💪', text: '别气馁，下一题一定行！' },
+  ],
+  streak: [
+    { emoji: '⚡', text: '超神了！连对 {n} 题！' },
+    { emoji: '👑', text: '你是这里的国王！{n} 连斩！' },
+  ]
+};
 
 export default function App() {
   const [isStarted, setIsStarted] = useState(false);
@@ -26,6 +50,9 @@ export default function App() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [answersHistory, setAnswersHistory] = useState<UserAnswer[]>([]);
   const [showFinalScore, setShowFinalScore] = useState(false);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [reaction, setReaction] = useState({ emoji: '👋', text: '准备好了吗？开始挑战吧！' });
 
   const currentQuestion = questions[currentIndex];
   const isCorrect = selectedAnswer === currentQuestion.correctAnswer;
@@ -42,14 +69,40 @@ export default function App() {
   const handleSubmit = () => {
     if (!selectedAnswer) return;
     
+    const correct = selectedAnswer === currentQuestion.correctAnswer;
     const newAnswer: UserAnswer = {
       questionId: currentQuestion.id,
       selectedAnswer,
-      isCorrect: selectedAnswer === currentQuestion.correctAnswer,
+      isCorrect: correct,
     };
     
     setAnswersHistory([...answersHistory, newAnswer]);
     setIsSubmitted(true);
+
+    if (correct) {
+      const newStreak = streak + 1;
+      setStreak(newStreak);
+      if (newStreak > bestStreak) setBestStreak(newStreak);
+      
+      // Trigger confetti
+      if (newStreak >= 3) {
+        confetti({
+          particleCount: 150,
+          spread: 70,
+          origin: { y: 0.6 },
+          colors: ['#4F46E5', '#10B981', '#F59E0B']
+        });
+        const r = MASCOT_REACTIONS.streak[Math.floor(Math.random() * MASCOT_REACTIONS.streak.length)];
+        setReaction({ emoji: r.emoji, text: r.text.replace('{n}', newStreak.toString()) });
+      } else {
+        const r = MASCOT_REACTIONS.correct[Math.floor(Math.random() * MASCOT_REACTIONS.correct.length)];
+        setReaction(r);
+      }
+    } else {
+      setStreak(0);
+      const r = MASCOT_REACTIONS.incorrect[Math.floor(Math.random() * MASCOT_REACTIONS.incorrect.length)];
+      setReaction(r);
+    }
   };
 
   const handleNext = () => {
@@ -57,8 +110,16 @@ export default function App() {
       setCurrentIndex(currentIndex + 1);
       setSelectedAnswer(null);
       setIsSubmitted(false);
+      setReaction({ emoji: '🤔', text: '下一题来了，准备好了吗？' });
     } else {
       setShowFinalScore(true);
+      if (answersHistory.filter(a => a.isCorrect).length === questions.length) {
+        confetti({
+          particleCount: 200,
+          spread: 100,
+          origin: { y: 0.5 }
+        });
+      }
     }
   };
 
@@ -68,6 +129,9 @@ export default function App() {
     setIsSubmitted(false);
     setAnswersHistory([]);
     setShowFinalScore(false);
+    setStreak(0);
+    setBestStreak(0);
+    setReaction({ emoji: '🔄', text: '重新开始，这次一定要全对！' });
   };
 
   const handleBackToHome = () => {
@@ -100,12 +164,13 @@ export default function App() {
     );
   };
 
-  const getEncouragement = (score: number, total: number) => {
-    const ratio = score / total;
-    if (ratio === 1) return "太棒了！你是语法大师！";
-    if (ratio >= 0.8) return "做得好！继续保持！";
-    if (ratio >= 0.6) return "不错，再接再厉！";
-    return "加油，多练习会更好！";
+  const getBadges = (score: number, streak: number) => {
+    const badges = [];
+    if (score === questions.length) badges.push({ icon: <Award className="w-5 h-5" />, name: '语法满分王', color: 'bg-yellow-100 text-yellow-700' });
+    if (streak >= 5) badges.push({ icon: <Flame className="w-5 h-5" />, name: '连胜大师', color: 'bg-orange-100 text-orange-700' });
+    if (score >= questions.length * 0.8) badges.push({ icon: <Star className="w-5 h-5" />, name: '优等生', color: 'bg-blue-100 text-blue-700' });
+    if (score > 0) badges.push({ icon: <Zap className="w-5 h-5" />, name: '初露锋芒', color: 'bg-purple-100 text-purple-700' });
+    return badges;
   };
 
   if (!isStarted) {
@@ -156,6 +221,7 @@ export default function App() {
   }
 
   if (showFinalScore) {
+    const badges = getBadges(score, bestStreak);
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
         <motion.div 
@@ -167,11 +233,31 @@ export default function App() {
             <Trophy className="w-12 h-12 text-indigo-600" />
           </div>
           <h2 className="text-3xl font-bold text-slate-900 mb-2">练习完成！</h2>
-          <p className="text-slate-500 mb-8">{getEncouragement(score, questions.length)}</p>
+          <p className="text-slate-500 mb-6">{score / questions.length === 1 ? '完美通关！' : '继续努力！'}</p>
           
-          <div className="text-6xl font-black text-indigo-600 mb-8">
+          <div className="text-6xl font-black text-indigo-600 mb-4">
             {score} <span className="text-2xl text-slate-300">/ {questions.length}</span>
           </div>
+
+          {badges.length > 0 && (
+            <div className="mb-8">
+              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">获得勋章</h4>
+              <div className="flex flex-wrap justify-center gap-2">
+                {badges.map((badge, i) => (
+                  <motion.div 
+                    key={i}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.1 }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold ${badge.color}`}
+                  >
+                    {badge.icon}
+                    {badge.name}
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-4">
             <button 
@@ -187,19 +273,6 @@ export default function App() {
             >
               返回首页
             </button>
-            <div className="pt-6 border-t border-slate-100">
-              <h4 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-4">推荐复习</h4>
-              <div className="grid grid-cols-1 gap-2">
-                <a href="#" className="flex items-center justify-between p-3 bg-slate-50 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors">
-                  <span className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> 复合句基础知识</span>
-                  <ExternalLink className="w-4 h-4 opacity-50" />
-                </a>
-                <a href="#" className="flex items-center justify-between p-3 bg-slate-50 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors">
-                  <span className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> 非谓语动词详解</span>
-                  <ExternalLink className="w-4 h-4 opacity-50" />
-                </a>
-              </div>
-            </div>
           </div>
         </motion.div>
       </div>
@@ -218,17 +291,35 @@ export default function App() {
             <h1 className="text-xl font-bold tracking-tight hidden sm:block">GrammarMaster</h1>
           </div>
           
-          <div className="flex items-center gap-4">
-            <div className="flex flex-col items-end">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">进度</span>
-              <span className="text-sm font-mono font-bold text-indigo-600">{currentIndex + 1} / {questions.length}</span>
-            </div>
-            <div className="w-32 h-2 bg-slate-100 rounded-full overflow-hidden">
-              <motion.div 
-                className="h-full bg-indigo-600"
-                initial={{ width: 0 }}
-                animate={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-              />
+          <div className="flex items-center gap-6">
+            {/* Streak Counter */}
+            <AnimatePresence mode="wait">
+              {streak > 0 && (
+                <motion.div 
+                  key={streak}
+                  initial={{ scale: 0.5, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 1.5, opacity: 0 }}
+                  className="flex items-center gap-1 px-3 py-1 bg-orange-50 text-orange-600 rounded-full border border-orange-100"
+                >
+                  <Flame className="w-4 h-4 fill-current" />
+                  <span className="text-sm font-black">{streak}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col items-end">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">进度</span>
+                <span className="text-sm font-mono font-bold text-indigo-600">{currentIndex + 1} / {questions.length}</span>
+              </div>
+              <div className="w-24 sm:w-32 h-2 bg-slate-100 rounded-full overflow-hidden">
+                <motion.div 
+                  className="h-full bg-indigo-600"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -236,11 +327,26 @@ export default function App() {
 
       <main className="max-w-4xl mx-auto px-4 py-8 md:py-12">
         <div className="grid grid-cols-1 gap-8">
+          {/* Mascot Section */}
+          <div className="flex items-center gap-4 bg-white p-4 rounded-3xl border border-slate-200 shadow-sm">
+            <motion.div 
+              key={reaction.emoji}
+              initial={{ scale: 0.5, rotate: -20 }}
+              animate={{ scale: 1, rotate: 0 }}
+              className="text-4xl"
+            >
+              {reaction.emoji}
+            </motion.div>
+            <div className="flex-1">
+              <p className="text-slate-600 font-medium">{reaction.text}</p>
+            </div>
+          </div>
+
           {/* Question Card */}
           <motion.div 
             key={currentIndex}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
             className="bg-white rounded-3xl shadow-sm border border-slate-200 p-8 md:p-12 relative overflow-hidden"
           >
             {/* Tags */}
